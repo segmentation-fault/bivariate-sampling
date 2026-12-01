@@ -36,7 +36,7 @@ class BivariateSampler(object):
         :param a (float): value in which the inverted function must be calculated
         :return (float): the value of the inverted function F in a
         """
-        zfun = lambda t: np.abs(fun(t) - a)
+        zfun = lambda t: np.abs(fun(t[0]) - a)
 
         bnds = [(0, np.inf)]
 
