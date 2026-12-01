@@ -13,7 +13,11 @@ For a bivariate distribution with CDF ![equation](https://latex.codecogs.com/gif
 - Generate a sample from X with the Inverse sampling theorem, using the marginal CDF ![equation](https://latex.codecogs.com/gif.latex?F_%7BX%7D%28x%29)
 - Then, generate a sample of Y by using the conditional CDF of Y given that X=x, i.e. 
 
-![equation](https://latex.codecogs.com/gif.latex?F_%7BY%20%5Clvert%20X%3Dx%7D%28y%29%20%3D%20%5Cfrac%7BF_%7BX%2CY%7D%28X%3Dx%2CY%29%7D%7BF_X%28X%3Dx%29%7D) .
+![equation](https://latex.codecogs.com/gif.latex?F_%7BY%20%5Clvert%20X%3Dx%7D%28y%29%20%3D%20%5Cfrac%7B%5Cpartial%20F_%7BX%2CY%7D%28x%2Cy%29%20%2F%20%5Cpartial%20x%7D%7Bf_X%28x%29%7D) ,
+
+where ![equation](https://latex.codecogs.com/gif.latex?f_X%28x%29%20%3D%20%5Cfrac%7Bd%20F_X%28x%29%7D%7Bdx%7D) is the marginal density of X.
+If a closed form of the conditional CDF is available it can be passed directly (`conditionalCDF`); otherwise the code computes both derivatives numerically.
+Each inverse is found by root bracketing (Brent's method), since a CDF is non-decreasing.
 
 In case the marginal is not readily available, one can calculate it as:
 

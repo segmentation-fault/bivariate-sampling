@@ -36,15 +36,16 @@ class BivariateSampler(object):
         :param a (float): value in which the inverted function must be calculated
         :return (float): the value of the inverted function F in a
         """
-        zfun = lambda t: np.abs(fun(t[0]) - a)
+        zfun = lambda t: fun(t) - a
 
-        bnds = [(0, np.inf)]
+        # fun is a CDF on [0, inf): non-decreasing, so bracket the root and solve it with Brent's method
+        hi = 1.0
+        while zfun(hi) < 0:
+            hi *= 2.0
+            if hi > 1e12:
+                return hi
 
-        X0 = random.random()
-
-        X = optimize.minimize(zfun, np.asarray(X0), bounds=bnds)
-
-        return X.x[0]
+        return optimize.brentq(zfun, 0.0, hi, xtol=1e-12)
 
     def generate_sample(self, fun):
         """
@@ -54,11 +55,27 @@ class BivariateSampler(object):
         """
         return self.invert_fun(fun, random.random())
 
-    def generate_sample_bivariate(self, jointCDF, marginalCDF=None):
+    @staticmethod
+    def partial_x(fun, x, *args):
+        """
+        Numerical derivative of fun(x, *args) with respect to x (central difference, forward near 0).
+        :param fun (lambda x, *args:): function to differentiate
+        :param x (float): point in which the derivative is calculated
+        :return (float): the derivative of fun in x
+        """
+        h = 1e-6 * max(1.0, abs(x))
+        if x > h:
+            return (fun(x + h, *args) - fun(x - h, *args)) / (2.0 * h)
+        return (fun(x + h, *args) - fun(x, *args)) / h
+
+    def generate_sample_bivariate(self, jointCDF, marginalCDF=None, conditionalCDF=None):
         """
         Generates a bivariate sample from the joint CDF jointCDF(x,y) and the marginal CDF  marginalCDF(x).
+        X is drawn from its marginal, then Y from the conditional CDF
+        F(y | X=x) = dF(x,y)/dx / f_X(x).
         :param jointCDF (lambda x,y:): joint CDF function for the rvs X and Y
         :param marginalCDF (lambda x:): marginal CDF for the rv X - the first argument of the joint CDF. If not provided lim y->inf jointCDF(x,y) is used.
+        :param conditionalCDF (lambda y,x:): optional closed form of F(y | X=x). If not provided it is computed numerically from jointCDF and marginalCDF.
         :return (x, y): a bidimensional sample from the joint distribution
         """
         marginal = lambda x: jointCDF(x, 1e5)
@@ -67,7 +84,11 @@ class BivariateSampler(object):
 
         X = self.generate_sample(marginal)
 
-        conditioned = lambda y: jointCDF(X, y) / marginal(X)
+        if conditionalCDF is None:
+            density_X = self.partial_x(marginal, X)
+            conditioned = lambda y: self.partial_x(jointCDF, X, y) / density_X
+        else:
+            conditioned = lambda y: conditionalCDF(y, X)
 
         return (X, self.generate_sample(conditioned))
 
@@ -141,6 +162,20 @@ class BivariateExponentialType3(object):
         F = (1.0 - np.exp(-y)) * np.heaviside(y, 0)
         return float(F)
 
+    def conditional_CDF_Y(self, y, x):
+        """
+        Returns the value of the CDF of Y conditioned on X = x, in y
+        :param y (float): value in which to calculate
+        :param x (float): value of X
+        :return (float): the value of F(y | X=x)
+        """
+        if x > 0 and y > 0:
+            r = (x ** self.m + y ** self.m) ** (1.0 / self.m)
+            F = 1.0 - x ** (self.m - 1.0) * r ** (1.0 - self.m) * np.exp(x - r)
+        else:
+            F = 0.0
+        return float(F)
+
     def generate_sample(self):
         """
         Generates a random sample from the bivariate exponential type 3
@@ -148,7 +183,8 @@ class BivariateExponentialType3(object):
         """
         joint_fun = lambda x, y: self.joint_CDF(x, y)
         marg_fun = lambda x: self.marginal_CDF_X(x)
-        return self.sampler.generate_sample_bivariate(joint_fun, marg_fun)
+        cond_fun = lambda y, x: self.conditional_CDF_Y(y, x)
+        return self.sampler.generate_sample_bivariate(joint_fun, marg_fun, cond_fun)
 
 
 # This import registers the 3D projection, but is otherwise unused.
